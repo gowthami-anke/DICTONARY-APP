@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Dictionary App</title>
+  <style>
+    :root {
+      --bg: #0f1724;
+      --card: #1e293b;
+      --accent: #38bdf8;
+      --muted: #9aa4b2;
+      font-family: "Poppins", sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: #f1f5f9;
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 1fr 350px;
+      gap: 20px;
+      width: 100%;
+      max-width: 1100px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 10px;
+      padding: 16px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    }
+
+    .header h1 {
+      margin: 0;
+    }
+
+    .lead {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    input[type="search"] {
+      flex: 1;
+      padding: 10px;
+      border-radius: 8px;
+      border: none;
+      outline: none;
+    }
+
+    button {
+      background: var(--accent);
+      color: #012a35;
+      font-weight: bold;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      padding: 10px 14px;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--accent);
+      border: 1px solid var(--accent);
+    }
+
+    .word-title {
+      font-size: 26px;
+      font-weight: 600;
+    }
+
+    .phonetic {
+      color: var(--muted);
+    }
+
+    .meaning {
+      background: rgba(255, 255, 255, 0.05);
+      padding: 8px;
+      border-radius: 8px;
+      margin-top: 10px;
+    }
+
+    .example {
+      color: #bae6fd;
+      font-size: 14px;
+      margin-top: 6px;
+    }
+
+    .small {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .saved-list {
+      margin-top: 10px;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+
+    .saved-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 8px;
+      border-radius: 8px;
+      margin-bottom: 6px;
+    }
+
+    @media (max-width: 900px) {
+      .app {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div>
+        <h1>Mini Dictionary</h1>
+        <p class="lead">Search definitions, examples, and save words.</p>
+      </div>
+    </div>
+
+    <!-- Search section -->
+    <div class="card">
+      <div class="search-row">
+        <input id="searchInput" type="search" placeholder="Type a word and press Enter" />
+        <button id="searchBtn">Search</button>
+      </div>
+
+      <div id="status" class="small"></div>
+
+      <div id="resultArea" class="result-area">
+        <p class="small">Search for a word to see its meaning.</p>
+      </div>
+    </div>
+
+    <!-- Saved words -->
+    <div class="card">
+      <div class="saved-header">
+        <h2>Saved Words</h2>
+        <button id="clearAllBtn" class="btn-ghost">Clear All</button>
+      </div>
+      <div id="savedList" class="saved-list"></div>
+      <div id="emptySaved" class="small">No saved words yet.</div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = "https://api.dictionaryapi.dev/api/v2/entries/en/";
+
+    const input = document.getElementById("searchInput");
+    const searchBtn = document.getElementById("searchBtn");
+    const resultArea = document.getElementById("resultArea");
+    const status = document.getElementById("status");
+    const savedList = document.getElementById("savedList");
+    const emptySaved = document.getElementById("emptySaved");
+    const clearAllBtn = document.getElementById("clearAllBtn");
+
+    const STORAGE_KEY = "dictionary_saved_words";
+
+    // Fetch from API
+    async function searchWord(word) {
+      if (!word) return;
+      setStatus("Searching...");
+      try {
+        const res = await fetch(API_URL + word);
+        if (!res.ok) throw new Error("Word not found");
+        const data = await res.json();
+        showResult(data[0]);
+        setStatus("Found!");
+      } catch (err) {
+        setStatus("Word not found.");
+        resultArea.innerHTML = `<p class='small'>No results found for "${word}".</p>`;
+      }
+    }
+
+    // Show result
+    function showResult(data) {
+      resultArea.innerHTML = `
+        <div class="word-title">${data.word}</div>
+        <div class="phonetic">${data.phonetic || ""}</div>
+        <button id="saveBtn">+ Save</button>
+        <div class="meanings">
+          ${data.meanings
+            .map(
+              (m) => `
+              <div class="meaning">
+                <b>${m.partOfSpeech}</b>
+                <div>${m.definitions[0].definition}</div>
+                ${
+                  m.definitions[0].example
+                    ? `<div class="example">"${m.definitions[0].example}"</div>`
+                    : ""
+                }
+              </div>`
+            )
+            .join("")}
+        </div>
+      `;
+      document.getElementById("saveBtn").onclick = () => saveWord(data);
+    }
+
+    // Save words to local storage
+    function saveWord(wordData) {
+      let saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      if (!saved.find((w) => w.word === wordData.word)) {
+        saved.push(wordData);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+        renderSaved();
+        setStatus("Word saved!");
+      } else {
+        setStatus("Already saved!");
+      }
+    }
+
+    // Render saved words
+    function renderSaved() {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      savedList.innerHTML = "";
+      if (!saved.length) {
+        emptySaved.style.display = "block";
+        return;
+      }
+      emptySaved.style.display = "none";
+      saved.forEach((w) => {
+        const div = document.createElement("div");
+        div.className = "saved-item";
+        div.innerHTML = `
+          <span>${w.word}</span>
+          <button class="btn-ghost" onclick='showResult(${JSON.stringify(
+            w
+          )})'>View</button>
+        `;
+        savedList.appendChild(div);
+      });
+    }
+
+    // Clear all saved
+    clearAllBtn.addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_KEY);
+      renderSaved();
+      setStatus("All cleared!");
+    });
+
+    // Utility
+    function setStatus(msg) {
+      status.textContent = msg;
+    }
+
+    // Search events
+    searchBtn.onclick = () => searchWord(input.value.trim());
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") searchWord(input.value.trim());
+    });
+
+    // Initialize
+    renderSaved();
+    setStatus("Ready!");
+  </script>
+</body>
+</html>
